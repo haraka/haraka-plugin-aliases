@@ -4,6 +4,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- doc(README): without check_recipient, smtp_forward sends every recipient to the first one's host
+
 ### [2.0.0] - 2026-12-06
 
 - change: ESM, requires Node 24; .d.ts from JSDoc

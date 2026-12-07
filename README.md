@@ -143,7 +143,7 @@ This plugin rewrites the recipient that later rcpt plugins see, and leaves routi
 
 A rcpt plugin must still accept the rewritten recipient, so a target at a domain this server doesn't handle is refused unless the client is relaying.
 
-With `queue/smtp_forward`, set `check_recipient=true` in `smtp_forward.ini`. smtp_forward then routes each recipient by its domain after aliasing, and defers one bound for a different forward host ("Split transaction, retry soon"), which the sender retries in its own transaction. Without it, smtp_forward sends the whole message to the first recipient's host.
+With `queue/smtp_forward`, set `check_recipient=true` in `smtp_forward.ini`. smtp_forward then routes each recipient by its domain after aliasing, and defers one bound for a different forward host ("Split transaction, retry soon"), which the sender retries in its own transaction. Without it, smtp_forward sends every recipient to the first recipient's forward host.
 
 <!-- leave these buried at the bottom of the document -->
 
