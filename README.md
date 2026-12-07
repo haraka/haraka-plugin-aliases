@@ -10,7 +10,7 @@ WARNING: DO NOT USE THIS PLUGIN WITH queue/smtp_proxy.
 
 ## Configuration
 
-### aliases
+### aliases.json
 
 JSON formatted config file that contains keys to match against RCPT addresses, and values that are objects with an "action" : "<action>" property. Example:
 
@@ -26,7 +26,7 @@ In the above example the "test1" alias will drop any message that matches test1,
 
 In the above example the "test3" alias has an action of "alias" and a mandatory "to" field. If "to" were missing the alias would fail and an error would be emitted.
 
-Aliases of 'user', '@host' and 'user@host' possible:
+Aliases of 'user', '@host' and 'user@host' possible. Domains match whatever their case:
 
 ```json
 { "demo" : { "action" : "drop" } }
@@ -47,9 +47,11 @@ Aliases may be expanded to multiple recipients:
 }
 ```
 
+The recipient becomes the first target, which later rcpt plugins check. The other targets join the recipients at DATA, and only if the recipient was accepted.
+
 ### wildcard notation
 
-This plugin supports wildcard matching of aliases against the right most string of a RCPT address. The characters '-' and '+' are commonly used for subaddressing and this plugin can alias the "user" part of the address.
+This plugin supports wildcard matching of aliases against the part of the local part before the first '-' or '+'. Those characters are commonly used for subaddressing, so this plugin can alias the "user" part of the address.
 
 If the address were test2-testing@example.com (or test2+testing@example.com), the below alias would match:
 
@@ -80,11 +82,11 @@ Alias chaining is not supported. As a side-effect, we enjoy protections against 
 
 - optional one line formatting
 
-Any valid JSON will due. Please consider keeping each alias on its own line so that others that wish to grep the aliases file have an easier time finding the full configuration for an alias.
+Any valid JSON will do. Please consider keeping each alias on its own line so that others that wish to grep the aliases file have an easier time finding the full configuration for an alias.
 
-- nondeterministic duplicate matches
+- duplicate aliases
 
-This plugin was written with speed in mind. That means every lookup hashes into the alias file for its match. While the act of doing so is fast, it does mean that any duplicate alias entries will match nondeterministically. That is, we cannot predict what will happen here:
+The last of duplicate keys wins, as do keys that differ only in the case of their domain. Here, coinflip goes to tails:
 
 ```json
 {
@@ -93,15 +95,13 @@ This plugin was written with speed in mind. That means every lookup hashes into 
 }
 ```
 
-Due to node.js implementation, one result will likely always be chosen over the other, so this is not exactly a coinflip. We simply cannot say what the language implementation will do and it could change.
-
 ## action (required)
 
 The following is a list of supported actions and their options.
 
 - drop
 
-  Drops a message while pretending everything was okay to the sender. This acts like an alias to /dev/null.
+  Drops a message while pretending everything was okay to the sender. This acts like an alias to /dev/null. The whole message is discarded, so other recipients of the same transaction don't get it either.
 
 - alias
 
@@ -111,7 +111,7 @@ The following is a list of supported actions and their options.
   This option is the full address, or local part at matched hostname that the RCPT address will be re-written to. For an example of an alias to a full address consider the following:
 
   ```json
-  { "test5": { "action": "alias", "to": "test5@foo.com" } }
+  { "test5": { "action": "alias", "to": "test5-works@foo.com" } }
   ```
 
   This maps RCPT matches for "test5" to "test5-works@foo.com". This would map "test5@somedomain.com" to "test5-works@foo.com" every time. Compare this notation with its shortcut counterpart, best used when the "to" address is at the same domain as the match:
@@ -120,7 +120,9 @@ The following is a list of supported actions and their options.
   { "test4": { "action": "alias", "to": "test4" } }
   ```
 
-  This notation is more compact. Mail to "test4-foo@anydomain.com" will map to "test4@anydomain.com". This notation enables lots of aliases on a single domain to map to other local parts at the same domain.
+  This notation is more compact. Mail to "test4-foo@anydomain.com" will map to "test4@anydomain.com". This notation enables lots of aliases on a single domain to map to other local parts at the same domain. It works in a list of targets, too.
+
+  If a target isn't a valid address, or "to" is empty, the recipient is left as it was and the error is logged.
 
 ## Example Configuration
 
@@ -145,13 +147,13 @@ When using this plugin together with `queue/smtp_forward`, the following applies
 
 ### Cross-domain aliases route via outbound
 
-When an alias rewrites an address to a **different domain** (e.g. `technik@domainA.de` → `test@domainB.de`), the plugin sets `queue.wants = 'outbound'` on the transaction. This causes `smtp_forward` to skip delivery entirely, and Haraka's outbound queue handles the message with per-domain MX resolution — no 450 DENYSOFT to the sender, no sender-side retry.
+When an alias rewrites an address to a **different domain** (e.g. `technik@domainA.de` → `test@domainB.de`), or a list alias has a target at one, the plugin sets `queue.wants = 'outbound'` on the transaction. This causes `smtp_forward` to skip delivery entirely, and Haraka's outbound queue handles the message with per-domain MX resolution — no 450 DENYSOFT to the sender, no sender-side retry.
 
 Same-domain aliases (where the rewritten address stays on the original domain) do not change `queue.wants`, so `smtp_forward` routes them normally.
 
 ### Known limitation: mixed-recipient transactions
 
-If a single SMTP transaction contains both a cross-domain aliased recipient and a non-aliased recipient that `smtp_forward` would normally handle, there will be a `queue.wants` conflict (`outbound` vs `smtp_forward`). The recommended approach is to avoid this mix, or handle it with a custom queue plugin.
+`queue.wants` applies to the whole message. If a single SMTP transaction contains both a cross-domain aliased recipient and a non-aliased recipient that `smtp_forward` would normally handle, the whole message, local recipients included, goes outbound. The recommended approach is to avoid this mix, or handle it with a custom queue plugin.
 
 <!-- leave these buried at the bottom of the document -->
 
