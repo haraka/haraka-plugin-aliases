@@ -176,12 +176,5 @@ function rewrite(plugin, connection, key, alias, params) {
   params[0] = first
   if (more.length) moreTargets.set(first, more)
 
-  if (
-    addresses.some((a) => a.host !== rcpt.host) &&
-    !txn.notes.get('queue.wants')
-  ) {
-    txn.notes.set('queue.wants', 'outbound')
-  }
-
   txn.notes.forward = true
 }

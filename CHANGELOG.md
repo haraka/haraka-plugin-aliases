@@ -10,7 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - change: the pre-1.0.2 config/aliases is not read
 - fix: domains match whatever their case or IDN form
 - fix: a rejected list alias leaves no recipients
-- fix: any remote list target routes outbound
+- fix: don't set queue.wants=outbound #25
 - fix: constructor@, toString@ are not aliases
 - fix: a list target without @ is at the rcpt domain
 - fix: a bad or empty target keeps the recipient

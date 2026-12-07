@@ -160,11 +160,6 @@ describe('aliases', () => {
     ])
   })
 
-  it('a list with any remote target sets queue.wants to outbound', async () => {
-    await rcpt('<test17@example.com>')
-    assert.equal(connection.transaction.notes.get('queue.wants'), 'outbound')
-  })
-
   it('does nothing without config', async () => {
     plugin.cfg = {}
     await rcpt('<test1@example.com>')
@@ -222,21 +217,22 @@ describe('aliases', () => {
     assert.equal(params[0].address, 'test5-works@success.com')
   })
 
-  it('a same-domain alias leaves queue.wants alone', async () => {
-    const { params } = await rcpt('<test3@example.com>')
-    assert.equal(params[0].address, 'test3-works@example.com')
-    assert.equal(connection.transaction.notes.get('queue.wants'), undefined)
-  })
-
-  it('a cross-domain alias sets queue.wants to outbound', async () => {
-    await rcpt('<test5@example.com>')
-    assert.equal(connection.transaction.notes.get('queue.wants'), 'outbound')
-  })
-
   it('an array alias replaces params[0] with its first target', async () => {
     const { params } = await rcpt('<test14@example.net>')
     assert.equal(params[0].address, 'alice@success.com')
-    assert.equal(connection.transaction.notes.get('queue.wants'), 'outbound')
+  })
+
+  // the queue plugins route by the rewritten params[0]; an outbound mark
+  // here made queue/lmtp and smtp_forward skip the message (#25)
+  it('leaves queue.wants to the queue plugins', async () => {
+    for (const addr of [
+      '<test3@example.com>',
+      '<test5@example.com>',
+      '<test17@example.com>',
+    ]) {
+      await rcpt(addr)
+    }
+    assert.equal(connection.transaction.notes.get('queue.wants'), undefined)
   })
 })
 

@@ -137,23 +137,13 @@ The following is a list of supported actions and their options.
 }
 ```
 
-## Integration with smtp_forward
+## Routing
 
-When using this plugin together with `queue/smtp_forward`, the following applies:
+This plugin rewrites the recipient that later rcpt plugins see, and leaves routing to them. So `aliases` **must** appear before them in `config/plugins`.
 
-### Plugin ordering
+A rcpt plugin must still accept the rewritten recipient, so a target at a domain this server doesn't handle is refused unless the client is relaying.
 
-`aliases` **must** appear before `smtp_forward` in `config/plugins`. This ensures that the recipient address is rewritten before `smtp_forward.check_recipient` runs and selects a delivery server.
-
-### Cross-domain aliases route via outbound
-
-When an alias rewrites an address to a **different domain** (e.g. `technik@domainA.de` → `test@domainB.de`), or a list alias has a target at one, the plugin sets `queue.wants = 'outbound'` on the transaction. This causes `smtp_forward` to skip delivery entirely, and Haraka's outbound queue handles the message with per-domain MX resolution — no 450 DENYSOFT to the sender, no sender-side retry.
-
-Same-domain aliases (where the rewritten address stays on the original domain) do not change `queue.wants`, so `smtp_forward` routes them normally.
-
-### Known limitation: mixed-recipient transactions
-
-`queue.wants` applies to the whole message. If a single SMTP transaction contains both a cross-domain aliased recipient and a non-aliased recipient that `smtp_forward` would normally handle, the whole message, local recipients included, goes outbound. The recommended approach is to avoid this mix, or handle it with a custom queue plugin.
+With `queue/smtp_forward`, set `check_recipient=true` in `smtp_forward.ini`. smtp_forward then routes each recipient by its domain after aliasing, and defers one bound for a different forward host ("Split transaction, retry soon"), which the sender retries in its own transaction. Without it, smtp_forward sends the whole message to the first recipient's host.
 
 <!-- leave these buried at the bottom of the document -->
 
