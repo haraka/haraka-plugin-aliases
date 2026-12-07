@@ -53,6 +53,32 @@
     "action": "alias",
     "to": ["alice@success.com", "bob@success.com"]
   },
+  "test16@Example.COM": {
+    "action": "alias",
+    "to": "test16-works@success.com"
+  },
+  "test17": {
+    "action": "alias",
+    "to": ["test17-a", "test17-b@success.com"]
+  },
+  "test18": {
+    "action": "alias",
+    "to": []
+  },
+  "test19": {
+    "action": "alias",
+    "to": "not an address@"
+  },
+  "test20": {
+    "action": 42
+  },
+  "user@Bücher.DE": {
+    "action": "drop"
+  },
+  "@Bücher.example": {
+    "action": "alias",
+    "to": "idn-works@success.com"
+  },
   "*": {
     "action": "alias",
     "to": "test15-works@success.com"

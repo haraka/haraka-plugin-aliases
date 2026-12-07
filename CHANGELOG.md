@@ -4,9 +4,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+### [2.0.0] - 2026-12-06
+
+- change: ESM, requires Node 24; .d.ts from JSDoc
+- change: the pre-1.0.2 config/aliases is not read
+- fix: domains match whatever their case or IDN form
+- fix: a rejected list alias leaves no recipients
+- fix: don't set queue.wants=outbound #25
+- fix: constructor@, toString@ are not aliases
+- fix: a list target without @ is at the rcpt domain
+- fix: a bad or empty target keeps the recipient
+- fix: a non-string action is logged, not thrown
+- doc(README): drop discards for every recipient
+- doc(README): duplicate keys, examples, typos
+- dep: @haraka/test-fixtures 2
 - refactor: improve qlty
 - test: add helpers to shrink LOC by 2/3
-- test: refactored against test-fixtures 1.7.0
 
 ### [1.1.0] - 2026-05-24
 
@@ -54,3 +67,4 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 [1.0.2]: https://github.com/haraka/haraka-plugin-aliases/releases/tag/v1.0.2
 [1.0.3]: https://github.com/haraka/haraka-plugin-aliases/releases/tag/v1.0.3
 [1.1.0]: https://github.com/haraka/haraka-plugin-aliases/releases/tag/v1.1.0
+[2.0.0]: https://github.com/haraka/haraka-plugin-aliases/releases/tag/v2.0.0
