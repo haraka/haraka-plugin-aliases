@@ -4,6 +4,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- change: requires Haraka 3.5.3, which checks each target with every rcpt plugin
+- change: a list alias is accepted only if every target is
+- feat: aliases chain; a circuit is refused
 - doc(README): without check_recipient, smtp_forward sends every recipient to the first one's host
 
 ### [2.0.0] - 2026-12-06

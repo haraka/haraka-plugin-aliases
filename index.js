@@ -1,6 +1,7 @@
 // Do not run this plugin with the queue/smtp_proxy plugin.
 import { domainToASCII } from 'node:url'
 
+import { DENYSOFT, OK } from '@haraka/constants'
 import { Address } from '@haraka/email-address'
 
 /**
@@ -11,20 +12,12 @@ import { Address } from '@haraka/email-address'
  * @typedef {Record<string, Alias>} Aliases keyed by user, user@host, @host or *
  */
 
-/**
- * The targets after the first, held until DATA: a recipient that a later
- * plugin rejects is popped from rcpt_to, and so must be one entry.
- * @type {WeakMap<Address, Address[]>}
- */
-const moreTargets = new WeakMap()
-
 export function register() {
   this.inherits('queue/discard')
 
   this.load_aliases()
 
   this.register_hook('rcpt', 'aliases')
-  this.register_hook('data', 'add_targets')
 }
 
 export function load_aliases() {
@@ -34,29 +27,14 @@ export function load_aliases() {
 }
 
 /**
- * @param {(code?: number) => void} next
+ * @param {(code?: number, msg?: string | Address[]) => void} next
  * @param {any} connection
  * @param {[Address, ...unknown[]]} params
  */
 export function aliases(next, connection, params) {
   const match = findMatch(this.cfg, params[0])
-  if (match) applyMatch(this, connection, match, params)
-  next()
-}
-
-/**
- * @param {(code?: number) => void} next
- * @param {any} connection
- */
-export function add_targets(next, connection) {
-  const txn = connection?.transaction
-  for (const rcpt of txn?.rcpt_to ?? []) {
-    const more = moreTargets.get(rcpt)
-    if (!more) continue
-    moreTargets.delete(rcpt)
-    txn.rcpt_to.push(...more)
-  }
-  next()
+  if (!match) return next()
+  applyMatch(this, next, connection, match, params[0])
 }
 
 /**
@@ -102,21 +80,22 @@ function findMatch(cfg, { user, host }) {
 
 /**
  * @param {any} plugin
+ * @param {(code?: number, msg?: string | Address[]) => void} next
  * @param {any} connection
  * @param {{ key: string, alias: Alias }} match
- * @param {[Address, ...unknown[]]} params
+ * @param {Address} rcpt
  */
-function applyMatch(plugin, connection, { key, alias }, params) {
+function applyMatch(plugin, next, connection, { key, alias }, rcpt) {
   const action = String(alias.action ?? '<missing>')
   switch (action.toLowerCase()) {
     case 'drop':
-      drop(plugin, connection, key, params[0])
-      break
+      drop(plugin, connection, key, rcpt)
+      return next()
     case 'alias':
-      rewrite(plugin, connection, key, alias, params)
-      break
+      return expand(plugin, next, connection, key, alias, rcpt)
     default:
       connection.loginfo(plugin, `unknown action: ${action}`)
+      next()
   }
 }
 
@@ -133,15 +112,18 @@ function drop(plugin, connection, key, rcpt) {
 }
 
 /**
+ * Haraka checks each target with every rcpt plugin, and accepts the
+ * recipient only if all of them are accepted.
  * @param {any} plugin
+ * @param {(code?: number, msg?: string | Address[]) => void} next
  * @param {any} connection
  * @param {string} key
  * @param {Alias} alias
- * @param {[Address, ...unknown[]]} params
+ * @param {Address} rcpt
  */
-function rewrite(plugin, connection, key, alias, params) {
+function expand(plugin, next, connection, key, alias, rcpt) {
   const txn = connection?.transaction
-  if (!txn) return
+  if (!txn) return next()
 
   const targets = [alias.to ?? []].flat().filter(Boolean)
   if (!targets.length) {
@@ -149,10 +131,9 @@ function rewrite(plugin, connection, key, alias, params) {
       plugin,
       `alias failed for ${key}, "to" is missing or empty`,
     )
-    return
+    return next()
   }
 
-  const rcpt = params[0]
   let addresses
   try {
     addresses = targets.map((to) => {
@@ -163,18 +144,19 @@ function rewrite(plugin, connection, key, alias, params) {
     })
   } catch (err) {
     connection.logerror(plugin, `alias ${key}: ${err.message}`)
-    return
+    return next()
+  }
+
+  // Haraka before 3.5.3 would accept the recipient as itself, with the targets as reply text
+  if (typeof connection.rcpt_expand !== 'function') {
+    connection.logerror(plugin, 'aliases 3 requires Haraka 3.5.3 or later')
+    return next(DENYSOFT, 'Local error with this recipient, try later')
   }
 
   connection.loginfo(
     plugin,
     `aliasing ${rcpt.address} to ${addresses.map((a) => a.address).join(', ')}`,
   )
-  const [first, ...more] = addresses
-  txn.rcpt_to.pop()
-  txn.rcpt_to.push(first)
-  params[0] = first
-  if (more.length) moreTargets.set(first, more)
-
   txn.notes.forward = true
+  next(OK, addresses)
 }

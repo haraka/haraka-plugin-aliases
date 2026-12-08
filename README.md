@@ -4,6 +4,8 @@
 
 This plugin allows the configuration of aliases that perform an action or change the RCPT address. Aliases are specified in a JSON formatted config file, and must have an action. Syntax errors found in the JSON config will stop the server.
 
+Requires Haraka 3.5.3 or later.
+
 IMPORTANT: this plugin must appear in `config/plugins` before other plugins that run on hook_rcpt
 
 WARNING: DO NOT USE THIS PLUGIN WITH queue/smtp_proxy.
@@ -47,7 +49,7 @@ Aliases may be expanded to multiple recipients:
 }
 ```
 
-The recipient becomes the first target, which later rcpt plugins check. The other targets join the recipients at DATA, and only if the recipient was accepted.
+Haraka checks each target with every rcpt plugin, and accepts the recipient only if every target is accepted. Duplicate recipients are discarded. An alias expands to at most 5 targets, set by `rcpt_targets` in the `[max]` section of Haraka's `connection.ini`.
 
 ### wildcard notation
 
@@ -78,7 +80,7 @@ It also allows you to route all emails to a certain domain:
 
 #### chaining and circuits
 
-Alias chaining is not supported. As a side-effect, we enjoy protections against alias circuits.
+A target that matches another alias is expanded in turn, so aliases chain. A circuit expands to no new targets, and the recipient is refused. An alias that includes itself (`"alice": { "action": "alias", "to": ["alice", "archive"] }`) keeps that mailbox, which the other rcpt plugins check.
 
 - optional one line formatting
 
@@ -139,9 +141,9 @@ The following is a list of supported actions and their options.
 
 ## Routing
 
-This plugin rewrites the recipient that later rcpt plugins see, and leaves routing to them. So `aliases` **must** appear before them in `config/plugins`.
+This plugin replaces the recipient with its targets, and leaves routing to the rcpt plugins that check them. So `aliases` **must** appear before them in `config/plugins`.
 
-A rcpt plugin must still accept the rewritten recipient, so a target at a domain this server doesn't handle is refused unless the client is relaying.
+A rcpt plugin must accept each target, so a target at a domain this server doesn't handle is refused unless the client is relaying.
 
 With `queue/smtp_forward`, set `check_recipient=true` in `smtp_forward.ini`. smtp_forward then routes each recipient by its domain after aliasing, and defers one bound for a different forward host ("Split transaction, retry soon"), which the sender retries in its own transaction. Without it, smtp_forward sends every recipient to the first recipient's forward host.
 
