@@ -1,36 +1,45 @@
 import assert from 'node:assert/strict'
 import { beforeEach, describe, it } from 'node:test'
 
+import { DENYSOFT, OK } from '@haraka/constants'
 import { Address } from '@haraka/email-address'
 import { makeConnection, makePlugin } from '@haraka/test-fixtures'
 
 let plugin, connection
 
+// a connection from a Haraka that checks the targets of next(OK, [Address])
+const newConnection = () => {
+  const conn = makeConnection({ withTxn: true, stubLogs: true })
+  conn.rcpt_expand = () => {}
+  return conn
+}
+
 const setUp = () => {
   plugin = makePlugin('aliases', { configDir: 'test' })
 
-  connection = makeConnection({ withTxn: true, stubLogs: true })
+  connection = newConnection()
 }
 
 // as Haraka core does: the recipient is the last of rcpt_to when the hook runs
 const rcpt = async (addr) => {
   const params = [new Address(addr)]
   connection.transaction.rcpt_to.push(params[0])
-  const rc = await new Promise((resolve) =>
-    plugin.aliases(resolve, connection, params),
+  const [rc, msg] = await new Promise((resolve) =>
+    plugin.aliases((...args) => resolve(args), connection, params),
   )
-  return { rc, params }
+  return { rc, msg, params }
 }
-
-const data = () =>
-  new Promise((resolve) => plugin.add_targets(resolve, connection))
 
 const recipients = () =>
   connection.transaction.rcpt_to.map((address) => address.address)
 
 const assertMapsTo = async (from, ...to) => {
-  await rcpt(from)
-  assert.deepEqual(recipients(), to)
+  const { rc, msg } = await rcpt(from)
+  assert.equal(rc, OK)
+  assert.deepEqual(
+    msg.map((a) => a.address),
+    to,
+  )
   assert.equal(connection.transaction.notes.discard, undefined)
 }
 
@@ -42,12 +51,13 @@ const assertDropped = async (addr) => {
 describe('aliases', () => {
   beforeEach(setUp)
 
-  it('registers on rcpt and data', () => {
+  it('registers on rcpt only', () => {
     assert.deepEqual(plugin.hooks.rcpt, ['aliases'])
-    assert.deepEqual(plugin.hooks.data, ['add_targets'])
+    assert.equal(plugin.hooks.data, undefined)
   })
 
-  it('always calls next() with no code', async () => {
+  it('answers a drop or a recipient with no alias with no code', async () => {
+    plugin.cfg = { test1: { action: 'drop' } }
     assert.equal((await rcpt('<test1@example.com>')).rc, undefined)
     assert.equal((await rcpt('<nobody@example.com>')).rc, undefined)
   })
@@ -107,41 +117,43 @@ describe('aliases', () => {
     )
   })
 
-  it('expands test14@example.net to alice, then bob at DATA', async () => {
-    await assertMapsTo('<test14@example.net>', 'alice@success.com')
-    await data()
-    assert.deepEqual(recipients(), ['alice@success.com', 'bob@success.com'])
-  })
-
-  it('a list recipient rejected after aliasing adds no targets', async () => {
-    await rcpt('<test14@example.net>')
-    connection.transaction.rcpt_to.pop()
-    await data()
-    assert.deepEqual(recipients(), [])
+  it('expands test14@example.net to alice and bob', async () => {
+    await assertMapsTo(
+      '<test14@example.net>',
+      'alice@success.com',
+      'bob@success.com',
+    )
   })
 
   it('maps * to test15-works@success.com', async () => {
     await assertMapsTo('<test15@example.com>', 'test15-works@success.com')
   })
 
-  it('rewrites only the current recipient', async () => {
-    await rcpt('<other@success.com>')
-    await rcpt('<test5@example.com>')
-    assert.deepEqual(recipients(), [
-      'test15-works@success.com',
-      'test5-works@success.com',
-    ])
+  it('leaves the recipients and params to Haraka', async () => {
+    const { params } = await rcpt('<test14@example.net>')
+    assert.equal(params[0].address, 'test14@example.net')
+    assert.deepEqual(recipients(), ['test14@example.net'])
+  })
+
+  it('defers on a Haraka that would accept the alias as itself', async () => {
+    delete connection.rcpt_expand
+    const { rc } = await rcpt('<test5@example.com>')
+    assert.equal(rc, DENYSOFT)
+    assert.equal(
+      connection.logerror.args[1],
+      'aliases 3 requires Haraka 3.6 or later',
+    )
   })
 
   it('an IDN key matches its recipient', async () => {
     await assertDropped('<user@bücher.de>')
-    connection = makeConnection({ withTxn: true, stubLogs: true })
+    connection = newConnection()
     await assertMapsTo('<x@bücher.example>', 'idn-works@success.com')
   })
 
   it('a domain matches whatever its case, in the recipient or the key', async () => {
     await assertMapsTo('<test13@EXAMPLE.net>', 'test13-works@success.com')
-    connection = makeConnection({ withTxn: true, stubLogs: true })
+    connection = newConnection()
     await assertMapsTo('<test16@example.com>', 'test16-works@success.com')
   })
 
@@ -152,12 +164,11 @@ describe('aliases', () => {
   }
 
   it('a list target without @ is at the recipient domain', async () => {
-    await assertMapsTo('<test17@example.com>', 'test17-a@example.com')
-    await data()
-    assert.deepEqual(recipients(), [
+    await assertMapsTo(
+      '<test17@example.com>',
       'test17-a@example.com',
       'test17-b@success.com',
-    ])
+    )
   })
 
   it('does nothing without config', async () => {
@@ -212,18 +223,7 @@ describe('aliases', () => {
     await assertMapsTo('<foo-test@example.com>', 'foo@example.com')
   })
 
-  it('a string alias replaces params[0]', async () => {
-    const { params } = await rcpt('<test5@example.com>')
-    assert.equal(params[0].address, 'test5-works@success.com')
-  })
-
-  it('an array alias replaces params[0] with its first target', async () => {
-    const { params } = await rcpt('<test14@example.net>')
-    assert.equal(params[0].address, 'alice@success.com')
-  })
-
-  // the queue plugins route by the rewritten params[0]; an outbound mark
-  // here made queue/lmtp and smtp_forward skip the message (#25)
+  // an outbound mark here made queue/lmtp and smtp_forward skip the message (#25)
   it('leaves queue.wants to the queue plugins', async () => {
     for (const addr of [
       '<test3@example.com>',
