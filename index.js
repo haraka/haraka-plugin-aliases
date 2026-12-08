@@ -147,9 +147,9 @@ function expand(plugin, next, connection, key, alias, rcpt) {
     return next()
   }
 
-  // Haraka before 3.6 would accept the recipient as itself, with the targets as reply text
+  // Haraka before 3.5.3 would accept the recipient as itself, with the targets as reply text
   if (typeof connection.rcpt_expand !== 'function') {
-    connection.logerror(plugin, 'aliases 3 requires Haraka 3.6 or later')
+    connection.logerror(plugin, 'aliases 3 requires Haraka 3.5.3 or later')
     return next(DENYSOFT, 'Local error with this recipient, try later')
   }
 

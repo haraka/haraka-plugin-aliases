@@ -141,7 +141,7 @@ describe('aliases', () => {
     assert.equal(rc, DENYSOFT)
     assert.equal(
       connection.logerror.args[1],
-      'aliases 3 requires Haraka 3.6 or later',
+      'aliases 3 requires Haraka 3.5.3 or later',
     )
   })
 

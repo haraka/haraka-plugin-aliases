@@ -4,7 +4,7 @@
 
 This plugin allows the configuration of aliases that perform an action or change the RCPT address. Aliases are specified in a JSON formatted config file, and must have an action. Syntax errors found in the JSON config will stop the server.
 
-Requires Haraka 3.6 or later.
+Requires Haraka 3.5.3 or later.
 
 IMPORTANT: this plugin must appear in `config/plugins` before other plugins that run on hook_rcpt
 
